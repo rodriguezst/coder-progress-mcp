@@ -1,0 +1,18 @@
+[package]
+name = "coder-progress-mcp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rmcp = { version = "3", features = ["transport-io"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+futures-util = { version = "0.3", features = ["sink"] }
+prost = "0.14"
+url = "2"
+
+[profile.release]
+strip = true
