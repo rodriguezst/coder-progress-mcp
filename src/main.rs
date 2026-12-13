@@ -28,6 +28,8 @@ struct Progress {
     /// Public summary, 1–160 UTF-8 bytes. Never include secrets.
     #[schemars(length(min = 1, max = 160))]
     message: String,
+    /// Optional public link (http, https or file). Never include credentials.
+    uri: Option<String>,
 }
 
 struct Reporter;
@@ -59,7 +61,7 @@ impl ServerHandler for Reporter {
 
 const USAGE: &str = "Usage:
   coder-progress-mcp [serve]
-  coder-progress-mcp report <working|idle|complete|failure> <message>
+  coder-progress-mcp report <working|idle|complete|failure> <message> [--uri <URI>]
 
 Start the stdio MCP server or publish one status (1–160 UTF-8 bytes).
 Set CODER_AGENT_URL, CODER_AGENT_TOKEN and CODER_PROGRESS_APP_SLUG.";
@@ -74,7 +76,17 @@ async fn main() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        [cmd, state, message] if cmd == "report" => {
+        [cmd, state, message, rest @ ..] if cmd == "report" => {
+            let uri = match rest {
+                [] => None,
+                [flag, value] if flag == "--uri" && value.to_str().is_some() => {
+                    value.to_str().map(str::to_owned)
+                }
+                _ => {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            };
             let state = state.to_str().and_then(|s| {
                 State::deserialize(StrDeserializer::<serde::de::value::Error>::new(s)).ok()
             });
@@ -85,6 +97,7 @@ async fn main() -> ExitCode {
             coder::report(Progress {
                 state,
                 message: message.to_owned(),
+                uri,
             })
             .await
             .map(|()| println!("Progress reported."))

@@ -40,6 +40,32 @@ fn required(name: &str, error: &'static str) -> Result<String> {
         .ok_or(error)
 }
 
+fn validate_uri(uri: &str) -> Result<()> {
+    const INVALID: &str =
+        "Supply an absolute http, https or file URI without credentials or whitespace.";
+    let parsed = Url::parse(uri).map_err(|_| INVALID)?;
+    // Coder receives the original input, so reject forms a browser parser repairs.
+    let (_, rest) = uri.split_once(':').ok_or(INVALID)?;
+    let target = rest.strip_prefix("//").ok_or(INVALID)?;
+    let path = target.split(['?', '#']).next().unwrap_or_default();
+    if !matches!(parsed.scheme(), "http" | "https" | "file")
+        || path.is_empty()
+        || (parsed.scheme() != "file" && path.starts_with('/'))
+        || uri.contains('\\')
+        || uri.split('%').skip(1).any(|s| {
+            !s.as_bytes()
+                .get(..2)
+                .is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+        })
+        || uri.chars().any(|c| c.is_control() || c.is_whitespace())
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(INVALID);
+    }
+    Ok(())
+}
+
 pub async fn report(progress: Progress) -> Result<()> {
     if progress.message.trim().is_empty() || progress.message.len() > 160 {
         return Err("Supply a nonblank message of at most 160 UTF-8 bytes.");
@@ -49,8 +75,17 @@ pub async fn report(progress: Progress) -> Result<()> {
         "CODER_PROGRESS_APP_SLUG",
         "Missing CODER_PROGRESS_APP_SLUG.",
     )?;
-    if progress.message.contains(&token) || slug.contains(&token) {
+    if progress.message.contains(&token)
+        || slug.contains(&token)
+        || progress
+            .uri
+            .as_deref()
+            .is_some_and(|uri| uri.contains(&token))
+    {
         return Err("Refusing to publish the agent credential.");
+    }
+    if let Some(uri) = &progress.uri {
+        validate_uri(uri)?;
     }
     let url = endpoint(&required("CODER_AGENT_URL", "Missing CODER_AGENT_URL.")?)?;
     let payload = wire::request(slug, progress);
@@ -100,6 +135,30 @@ async fn send(url: Url, token: String, payload: Vec<u8>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn status_links() {
+        for uri in [
+            "https://example.org/pr/12?tab=files#diff",
+            "http://localhost:3000",
+            "file:///tmp/test%20results",
+        ] {
+            assert!(validate_uri(uri).is_ok());
+        }
+        for uri in [
+            "",
+            "relative",
+            "javascript:alert(1)",
+            "https://user:pass@example.org",
+            "https://example.org/\n",
+            "https://",
+            "https:///missing-host",
+            "https://example.org/%zz",
+            "https:example.org/https://other",
+        ] {
+            assert!(validate_uri(uri).is_err());
+        }
+    }
+
     #[test]
     fn only_deployment_urls() {
         assert_eq!(

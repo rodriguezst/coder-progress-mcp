@@ -12,6 +12,10 @@ if not live:
     for args, code, expected in [
         (["--help"], 0, "Usage:"),
         (["report"], 2, "Usage:"),
+        (["report", "complete", "done", "--uri"], 2, "Usage:"),
+        (["report", "complete", "done", "--uri", "https://example.org"], 1, "CODER_AGENT_URL"),
+        (["report", "idle", "test", "--uri", "ftp://example.org"], 1, "URI"),
+        (["report", "idle", "test", "--uri", "https://example.org/fake-secret"], 1, "credential"),
         (["report", "unknown", "test"], 2, "Usage:"),
         (["report", "working", " "], 1, "nonblank"),
         (["report", "failure", "🙂" * 41], 1, "160 UTF-8 bytes"),
@@ -56,11 +60,17 @@ try:
     tools = rpc("tools/list", {}, 2)["result"]["tools"]
     assert [t["name"] for t in tools] == ["report_progress"], tools
     assert set(tools[0]["inputSchema"]["required"]) == {"state", "message"}
+    assert "uri" in tools[0]["inputSchema"]["properties"]
     if live:
         result = call(3, state="complete", message="coder-progress-mcp live RPC test")
         print(result)
         assert result["result"]["isError"] is False
     else:
+        for uri, expected in [("file:///tmp/results", "CODER_AGENT_URL"),
+                              ("javascript:alert(1)", "URI"),
+                              ("https://example.org/fake-secret", "credential")]:
+            result = call(10, state="complete", message="done", uri=uri)["result"]
+            assert result["isError"] and expected in result["content"][0]["text"], result
         for i, args in enumerate([
             dict(state="working", message=" "),
             dict(state="idle", message="🙂" * 41),

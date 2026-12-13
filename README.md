@@ -60,6 +60,15 @@ the end of a task. Registration alone does not trigger updates.
 {"state":"working","message":"Running integration tests"}
 ```
 
+Optionally attach a link with `uri` (available in source builds after v0.2.0).
+
+```json
+{"state":"complete","message":"PR ready for review","uri":"https://github.com/owner/repo/pull/42"}
+```
+
+Use an absolute `https://`, `http://` or `file://` URI. Encode spaces as `%20`.
+The link is part of the status history. Omit credentials, tokens and signed URLs.
+
 Use `working` for active work, `idle` while waiting for input, `complete` for success and
 `failure` for a terminal error. Messages must be nonblank and at most 160 UTF-8 bytes.
 Each call appends to visible app history. Avoid secrets and heartbeat loops.
@@ -84,6 +93,7 @@ coder-progress-mcp serve
 coder-progress-mcp report working "Running integration tests"
 coder-progress-mcp report idle "Waiting for a deployment target"
 coder-progress-mcp report complete "All tests passed"
+coder-progress-mcp report complete "PR ready for review" --uri "https://github.com/owner/repo/pull/42"
 coder-progress-mcp report failure "Build failed during dependency resolution"
 ```
 

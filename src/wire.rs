@@ -12,6 +12,8 @@ struct UpdateAppStatusRequest {
     state: i32,
     #[prost(string, tag = "3")]
     message: String,
+    #[prost(string, tag = "4")]
+    uri: String,
 }
 
 pub fn request(slug: String, progress: Progress) -> Vec<u8> {
@@ -19,6 +21,7 @@ pub fn request(slug: String, progress: Progress) -> Vec<u8> {
         slug,
         state: progress.state as i32,
         message: progress.message,
+        uri: progress.uri.unwrap_or_default(),
     }
     .encode_to_vec();
     // yamux v0 DATA with SYN, client stream 1, big-endian payload length.
@@ -90,6 +93,25 @@ impl Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn optional_uri_is_field_four() {
+        let encode = |uri| {
+            request(
+                "app".into(),
+                Progress {
+                    state: crate::State::Complete,
+                    message: "done".into(),
+                    uri,
+                },
+            )
+        };
+        let plain = encode(None);
+        let linked = encode(Some("https://example.org".into()));
+        // Protobuf field 4 (length-delimited), followed by dRPC CloseSend.
+        assert!(linked.ends_with(b"\x22\x13https://example.org\x0d\x01\x03\x00"));
+        assert_eq!(linked.len(), plain.len() + 21);
+    }
+
     #[test]
     fn fragmented_reply() {
         let mut r = Response::default();
