@@ -17,7 +17,7 @@ Pin the release version in your template. The static binary uses the system CA s
     aarch64|arm64) arch=arm64 ;;
     *) echo "Unsupported CPU" >&2; exit 1 ;;
   esac
-  base=https://github.com/rodriguezst/coder-progress-mcp/releases/download/v0.2.0
+  base=https://github.com/rodriguezst/coder-progress-mcp/releases/download/v0.3.0
   asset=coder-progress-mcp-linux-$arch
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -60,7 +60,7 @@ the end of a task. Registration alone does not trigger updates.
 {"state":"working","message":"Running integration tests"}
 ```
 
-Optionally attach a link with `uri` (available in source builds after v0.2.0).
+Optionally attach a link with `uri` (available starting with v0.3.0).
 
 ```json
 {"state":"complete","message":"PR ready for review","uri":"https://github.com/owner/repo/pull/42"}
@@ -138,4 +138,4 @@ python3 tests/smoke.py target/debug/coder-progress-mcp
 
 With the three variables configured, append `--live` to the smoke command to write
 one real `complete` status. The default smoke test uses fake credentials and no network.
-Pushing a tag matching the package version (for example `v0.2.0`) runs the release workflow.
+Pushing a tag matching the package version (for example `v0.3.0`) runs the release workflow.
