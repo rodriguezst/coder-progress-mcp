@@ -8,7 +8,8 @@ use rmcp::{
     model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig},
     schemars, tool, tool_handler, tool_router,
 };
-use serde::Deserialize;
+use serde::{Deserialize, de::value::StrDeserializer};
+use std::process::ExitCode;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -56,13 +57,59 @@ impl ServerHandler for Reporter {
     }
 }
 
+const USAGE: &str = "Usage:
+  coder-progress-mcp [serve]
+  coder-progress-mcp report <working|idle|complete|failure> <message>
+
+Start the stdio MCP server or publish one status (1–160 UTF-8 bytes).
+Set CODER_AGENT_URL, CODER_AGENT_TOKEN and CODER_PROGRESS_APP_SLUG.";
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Reporter;
-    server
+async fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let result = match args.as_slice() {
+        [] => serve().await,
+        [cmd] if cmd == "serve" => serve().await,
+        [cmd] if cmd == "--help" || cmd == "-h" => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        [cmd, state, message] if cmd == "report" => {
+            let state = state.to_str().and_then(|s| {
+                State::deserialize(StrDeserializer::<serde::de::value::Error>::new(s)).ok()
+            });
+            let (Some(state), Some(message)) = (state, message.to_str()) else {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            };
+            coder::report(Progress {
+                state,
+                message: message.to_owned(),
+            })
+            .await
+            .map(|()| println!("Progress reported."))
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve() -> Result<(), &'static str> {
+    Reporter
         .serve(rmcp::transport::stdio())
-        .await?
+        .await
+        .map_err(|_| "MCP initialization failed.")?
         .waiting()
-        .await?;
+        .await
+        .map_err(|_| "MCP server failed.")?;
     Ok(())
 }

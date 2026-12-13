@@ -9,7 +9,25 @@ env = os.environ.copy()
 if not live:
     env.update(CODER_AGENT_TOKEN="fake-secret", CODER_AGENT_URL="invalid",
                CODER_PROGRESS_APP_SLUG="test")
-server = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    for args, code, expected in [
+        (["--help"], 0, "Usage:"),
+        (["report"], 2, "Usage:"),
+        (["report", "unknown", "test"], 2, "Usage:"),
+        (["report", "working", " "], 1, "nonblank"),
+        (["report", "failure", "🙂" * 41], 1, "160 UTF-8 bytes"),
+        (["report", "idle", "fake-secret"], 1, "credential"),
+        (["report", "complete", "🙂" * 40], 1, "CODER_AGENT_URL"),
+    ]:
+        proc = subprocess.run([sys.argv[1], *args], input="", text=True, env=env,
+                              capture_output=True, timeout=5)
+        assert proc.returncode == code, proc
+        assert expected in (proc.stderr if code else proc.stdout), proc
+        assert "fake-secret" not in proc.stdout + proc.stderr
+
+command = [sys.argv[1]]
+if "--serve" in sys.argv:
+    command.append("serve")
+server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, env=env)
 
 
@@ -39,7 +57,7 @@ try:
     assert [t["name"] for t in tools] == ["report_progress"], tools
     assert set(tools[0]["inputSchema"]["required"]) == {"state", "message"}
     if live:
-        result = call(3, state="complete", message="coder-progress-mcp v0.1.0 live RPC test")
+        result = call(3, state="complete", message="coder-progress-mcp live RPC test")
         print(result)
         assert result["result"]["isError"] is False
     else:

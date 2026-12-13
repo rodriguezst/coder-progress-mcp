@@ -62,6 +62,7 @@ jobs:
           cargo build --locked --release --target "$TARGET"
           cp "target/$TARGET/release/coder-progress-mcp" "$ASSET"
           timeout 30 python3 tests/smoke.py "./$ASSET"
+          timeout 30 python3 tests/smoke.py "./$ASSET" --serve
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ASSET }}
